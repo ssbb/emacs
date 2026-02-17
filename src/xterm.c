@@ -7479,12 +7479,35 @@ x_draw_vertical_window_border (struct window *w, int x, int y0, int y1)
 #endif
 }
 
+#ifdef USE_CAIRO
+static void
+x_fill_rectangle_transp (struct frame *f, int x, int y, int width, int height)
+{
+  cairo_t *cr;
+  cr = x_begin_cr_clip (f, f->output_data.x->normal_gc);
+  cairo_set_source_rgba (cr, 0, 0, 0, 0);
+  cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
+  cairo_rectangle (cr, x, y, width, height);
+  cairo_fill (cr);
+  x_end_cr_clip (f);
+}
+#endif
+
 /* Draw a window divider from (x0,y0) to (x1,y1)  */
 
 static void
 x_draw_window_divider (struct window *w, int x0, int x1, int y0, int y1)
 {
   struct frame *f = XFRAME (WINDOW_FRAME (w));
+
+#ifdef USE_CAIRO
+  if (f->alpha_background < 1.0)
+    {
+      x_fill_rectangle_transp (f, x0, y0, x1 - x0, y1 - y0);
+      return;
+    }
+#endif
+
   struct face *face = FACE_FROM_ID_OR_NULL (f, WINDOW_DIVIDER_FACE_ID);
   struct face *face_first
     = FACE_FROM_ID_OR_NULL (f, WINDOW_DIVIDER_FIRST_PIXEL_FACE_ID);
@@ -7732,6 +7755,17 @@ x_clear_under_internal_border (struct frame *f)
 					     INTERNAL_BORDER_FACE_ID)
 			: INTERNAL_BORDER_FACE_ID));
       struct face *face = FACE_FROM_ID_OR_NULL (f, face_id);
+
+#ifdef USE_CAIRO
+      if (f->alpha_background < 1.0)
+	{
+	  x_fill_rectangle_transp (f, 0, margin, width, border);
+	  x_fill_rectangle_transp (f, 0, 0, border, height);
+	  x_fill_rectangle_transp (f, width - border, 0, border, height);
+	  x_fill_rectangle_transp (f, 0, height - border, width, border);
+	  return;
+	}
+#endif
 
       if (face)
 	{
@@ -10010,6 +10044,7 @@ x_draw_box_rect (struct glyph_string *s,
 {
   Display *display = FRAME_X_DISPLAY (s->f);
   XGCValues xgcv;
+  bool alpha_box = (s->face->box_color == s->face->background);
 
   XGetGCValues (display, s->gc, GCForeground, &xgcv);
   XSetForeground (display, s->gc, s->face->box_color);
@@ -10018,24 +10053,24 @@ x_draw_box_rect (struct glyph_string *s,
   /* Top.  */
   x_fill_rectangle (s->f, s->gc,
 		    left_x, top_y, right_x - left_x + 1, hwidth,
-		    false);
+		    alpha_box);
 
   /* Left.  */
   if (left_p)
     x_fill_rectangle (s->f, s->gc,
 		      left_x, top_y, vwidth, bottom_y - top_y + 1,
-		      false);
+		      alpha_box);
 
   /* Bottom.  */
   x_fill_rectangle (s->f, s->gc,
 		    left_x, bottom_y - hwidth + 1, right_x - left_x + 1, hwidth,
-		    false);
+		    alpha_box);
 
   /* Right.  */
   if (right_p)
     x_fill_rectangle (s->f, s->gc,
 		      right_x - vwidth + 1, top_y, vwidth, bottom_y - top_y + 1,
-		      false);
+		      alpha_box);
 
   XSetForeground (display, s->gc, xgcv.foreground);
   x_reset_clip_rectangles (s->f, s->gc);
